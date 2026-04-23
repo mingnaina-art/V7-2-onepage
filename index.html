@@ -1,0 +1,1095 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>一图流生成器 V7</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <style>
+    :root {
+      --bg-app: #eef2f7;
+      --text-main: #0f172a;
+      --text-soft: #64748b;
+      --line: #d9e2ef;
+      --blue: #1f4ae0;
+      --card-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+      --radius-xl: 26px;
+      --radius-lg: 20px;
+      --radius-md: 16px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg-app);
+      color: var(--text-main);
+    }
+    .app {
+      display: grid;
+      grid-template-columns: 420px 1fr;
+      gap: 20px;
+      padding: 16px;
+      min-height: 100vh;
+    }
+    .panel, .preview-shell {
+      background: rgba(255,255,255,0.82);
+      border: 1px solid rgba(255,255,255,0.65);
+      border-radius: 28px;
+      box-shadow: var(--card-shadow);
+      backdrop-filter: blur(10px);
+    }
+    .panel {
+      padding: 16px;
+      overflow: auto;
+      max-height: calc(100vh - 32px);
+      position: sticky;
+      top: 16px;
+    }
+    .topline {
+      display: flex;
+      align-items: start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .topline h1 { font-size: 28px; margin: 0; }
+    .badge { font-size: 12px; padding: 6px 10px; border-radius: 999px; background: #0f172a; color: white; white-space: nowrap; }
+    .btn-row, .tab-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    button, .file-label {
+      appearance: none;
+      border: 1px solid var(--line);
+      background: white;
+      color: var(--text-main);
+      border-radius: 14px;
+      padding: 10px 12px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.primary { background: var(--blue); border-color: var(--blue); color: white; }
+    .tab-row button.active { background: #0f172a; border-color: #0f172a; color: white; }
+    .section-card {
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 14px;
+      background: white;
+      margin-top: 12px;
+    }
+    .section-card h3 { margin: 0 0 10px 0; font-size: 16px; }
+    .muted { color: var(--text-soft); font-size: 12px; }
+    .field { margin-bottom: 10px; }
+    .field label { display: block; font-size: 12px; color: var(--text-soft); margin-bottom: 6px; }
+    .field input[type="text"],
+    .field input[type="number"],
+    .field select,
+    .field textarea {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font: inherit;
+      background: #fff;
+      color: var(--text-main);
+    }
+    .field textarea { min-height: 84px; resize: vertical; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; }
+    .small-row { display: flex; gap: 8px; align-items: center; }
+    .switch {
+      width: 44px; height: 26px; border-radius: 999px; background: #cbd5e1; position: relative; cursor: pointer; flex: 0 0 auto;
+    }
+    .switch::after {
+      content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: white; transition: 0.2s;
+    }
+    .switch.active { background: #0f172a; }
+    .switch.active::after { left: 21px; }
+    .preview-shell { padding: 16px; overflow: auto; }
+    .preview-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .canvas-stage { background: #dbe3ef; border-radius: 28px; padding: 18px; overflow: auto; }
+    .canvas {
+      width: min(1600px, 100%);
+      margin: 0 auto;
+      border-radius: 30px;
+      border: 1px solid rgba(255,255,255,0.7);
+      box-shadow: var(--card-shadow);
+      position: relative;
+      background: linear-gradient(135deg, #eef3ff, #fff 50%, #eef3ff);
+      overflow: hidden;
+    }
+    .canvas.fixed-169 { aspect-ratio: 16 / 9; }
+    .canvas.auto-height { min-height: 900px; }
+    .canvas-inner { position: relative; padding: 16px; }
+    .canvas-bg {
+      position: absolute; inset: 0; pointer-events: none;
+      background-position: center;
+      background-repeat: no-repeat;
+    }
+    .hero {
+      border-radius: 28px; padding: 18px; background: rgba(255,255,255,0.76); border: 1px solid rgba(255,255,255,0.7); backdrop-filter: blur(8px);
+      margin-bottom: 12px;
+    }
+    .hero-head { display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: start; }
+    .hero-logo { max-height: 44px; max-width: 220px; object-fit: contain; display: block; }
+    .hero-fallback { font-size: 14px; color: #64748b; letter-spacing: 0.2em; text-transform: uppercase; }
+    .hero-title { margin: 10px 0 0 0; line-height: 1.08; }
+    .pill {
+      display: inline-block; margin-top: 12px; padding: 10px 16px; border-radius: 999px; color: #fff; font-weight: 700;
+    }
+    .summary-strip {
+      margin-top: 14px; border-radius: 20px; padding: 12px 16px; color: #fff; line-height: 1.55;
+    }
+    .steps { display: grid; grid-template-columns: repeat(5,1fr); gap: 8px; margin-bottom: 10px; }
+    .step { color: white; text-align: center; font-size: 14px; font-weight: 700; border-radius: 16px; padding: 12px 8px; }
+    .strategy-layout { display: grid; grid-template-columns: 0.95fr 1.65fr 0.95fr; gap: 12px; }
+    .left-stack, .right-stack { display: grid; gap: 12px; }
+    .card {
+      border-radius: 22px; background: rgba(255,255,255,0.9); border: 1px solid rgba(255,255,255,0.75); padding: 14px; box-shadow: 0 6px 20px rgba(15,23,42,0.06);
+    }
+    .card h4, .card h5, .card h6 { margin: 0 0 8px 0; }
+    .metric-card strong { display: block; margin-top: 6px; }
+    .goal-list { margin: 0; padding-left: 18px; line-height: 1.75; }
+    .center-card { display: flex; flex-direction: column; gap: 12px; }
+    .triplet { display: grid; grid-template-columns: repeat(3,1fr); gap: 10px; }
+    .mini-card { border: 1px solid #dbe4f0; border-radius: 20px; background: white; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .num-badge { width: 34px; height: 34px; border-radius: 50%; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; }
+    .image-frame {
+      width: 100%; border-radius: 18px; background: #edf2f8; border: 2px solid rgba(15,23,42,0.14); overflow: hidden; position: relative;
+    }
+    .phone-frame { aspect-ratio: 9 / 19.5; border-radius: 22px; border-width: 3px; }
+    .img-view {
+      position: absolute; inset: 0; background-repeat: no-repeat; background-position: center center; background-size: contain;
+    }
+    .placeholder {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #94a3b8; font-size: 12px; text-align: center; padding: 8px;
+    }
+    .result-panel {
+      background: linear-gradient(180deg, var(--panel-blue), #2844b9); color: white; border-radius: 24px; padding: 16px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .result-item { background: rgba(255,255,255,0.1); border-radius: 18px; padding: 12px 14px; }
+    .result-item .sub { font-size: 11px; opacity: 0.85; margin-top: 4px; line-height: 1.5; }
+    .data-box { background: white; color: var(--text-main); border-radius: 18px; padding: 12px; }
+    .data-grid { display: grid; grid-template-columns: repeat(2,1fr); gap: 8px; }
+    .data-tile { border: 1px solid #dbe4f0; background: #f8fafc; border-radius: 16px; padding: 10px; min-height: 74px; }
+
+    .stacked-layout, .ip-layout { display: grid; grid-template-columns: 0.95fr 1.2fr 1.15fr; gap: 12px; }
+    .stack-column, .ip-column { display: grid; gap: 12px; }
+    .photo-grid-2 { display: grid; grid-template-columns: repeat(2,1fr); gap: 8px; }
+    .photo-grid-3 { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; }
+    .photo-box { aspect-ratio: 4/3; }
+    .wide-box { aspect-ratio: 16/8.4; }
+    .ip-accounts { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; }
+    .account-tile { border: 1px solid #dbe4f0; background: #f8fafc; border-radius: 18px; padding: 10px; }
+    .avatar-box { aspect-ratio: 1/1; border-radius: 16px; overflow: hidden; background: #edf2f8; position: relative; }
+
+    .editor-card { border: 1px solid var(--line); border-radius: 18px; padding: 12px; background: white; margin-top: 10px; }
+    .editor-card h4 { margin: 0 0 10px 0; font-size: 14px; }
+    .img-tools { display: grid; gap: 8px; margin-top: 8px; }
+    .thumb { width: 100%; height: 70px; border-radius: 12px; object-fit: cover; border: 1px solid var(--line); }
+    .empty-tip { padding: 16px; border: 1px dashed var(--line); border-radius: 18px; text-align: center; color: var(--text-soft); }
+
+    @media (max-width: 1280px) {
+      .app { grid-template-columns: 1fr; }
+      .panel { position: static; max-height: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script>
+    const STORAGE_KEY = 'yituliu-v7-history';
+
+    const defaultStyle = {
+      bgType: 'gradient',
+      bgColor: '#edf2f8',
+      bgGradientA: '#eef3ff',
+      bgGradientB: '#ffffff',
+      bgImage: '',
+      bgOpacity: 0.18,
+      bgBlur: 0,
+      bgMode: 'contain',
+      cardBg: 'rgba(255,255,255,0.90)',
+      cardRadius: 22,
+      titleColor: '#0f172a',
+      textColor: '#334155',
+      accentColor: '#1f4ae0',
+      accentColor2: '#ff9a2a',
+      titleSize: 64,
+      subtitleSize: 20,
+      bodySize: 14,
+      smallSize: 12,
+      sloganColor: '#1f4ae0',
+      autoHeight: true,
+      export169: false,
+    };
+
+    function imageItem(label='图片') {
+      return { label, src: '', scale: 1, x: 50, y: 50, mode: 'contain' };
+    }
+
+    function textStyle(title='', body='') {
+      return {
+        title, body,
+        titleColor: '', textColor: '',
+        titleSize: '', textSize: '',
+        bgColor: '',
+      };
+    }
+
+    const templates = {
+      strategy: () => ({
+        template: 'strategy',
+        brand: {
+          logoText: 'Biostime 合生元',
+          logoImage: '',
+          projectTitle: '合生元派星春日大通关',
+          subtitle: '明星+达人微综艺直播项目一图流',
+          platform: '抖音直播',
+          slogan: '宝宝强大 自在当妈',
+          summary: '以风筝节场景为传播载体，通过明星引爆、达人联动与现场统筹，实现品牌曝光、内容互动与直播体验的多维提升。'
+        },
+        steps: ['场景造势', '内容联动', '现场执行', '传播转化', '结果沉淀'],
+        sections: {
+          leftBackground: textStyle('项目背景', '依托潍坊国际风筝节场景资源，结合明星与达人联动直播，强化品牌春日内容表达，提升直播间热度与用户互动体验。'),
+          leftMetric: { ...textStyle('在线峰值', '较日常直播提升 220%+'), value: '达成预期' },
+          leftGoals: { ...textStyle('核心目标', ''), items: ['品牌曝光量破圈', '直播间互动率提升', '用户关注与转化沉淀'] },
+          rightPanelTitle: textStyle('项目结论', ''),
+          rightDataTitle: textStyle('关键数据', ''),
+          centerHeader: textStyle('内容玩法设计', '围绕户外微综艺场景设置直播互动环节，以春日氛围、风筝元素与明星出场节点形成内容记忆点。'),
+          centerCards: [
+            { ...textStyle('风筝春日氛围开场', '营造春日出游氛围，引出明星与达人登场。'), image: imageItem('竖图1') },
+            { ...textStyle('明星互动引爆直播', '明星惊喜现身，带动直播间气氛与互动热度。'), image: imageItem('竖图2') },
+            { ...textStyle('产品种草与福利转化', '结合产品卖点讲解与福利放送，促进转化与购买。'), image: imageItem('竖图3') },
+          ],
+          rightResults: [
+            { ...textStyle('直播表现', '整体流量与互动峰值大幅增长'), value: '峰值明显提升' },
+            { ...textStyle('现场协同', '多方协同保障直播顺利进行'), value: '高强度稳定交付' },
+            { ...textStyle('项目价值', '本次打法可沉淀为标准化模板'), value: '模板可复制' },
+          ],
+          rightData: [
+            { label: '曝光量', value: '1200w+' },
+            { label: '互动量', value: '80w+' },
+            { label: '涨粉量', value: '15w+' },
+            { label: 'GMV', value: '300w+' },
+          ],
+        },
+        style: structuredClone(defaultStyle),
+      }),
+      stacked: () => ({
+        template: 'stacked',
+        brand: {
+          logoText: 'Herborist 佰草集',
+          logoImage: '',
+          projectTitle: '非遗快闪店整合传播',
+          subtitle: '内容堆叠型模板',
+          platform: '抖音 / 小红书',
+          slogan: '中国方养 中国白',
+          summary: '线上种草、线下体验、内容扩散三位一体，打造高视觉密度的一图流展示。'
+        },
+        steps: ['线上预热', '内容种草', '线下体验', '互动传播', '结果沉淀'],
+        sections: {
+          leftTop: textStyle('项目背景', '结合非遗与品牌主题，通过快闪店、限定体验、种草海报与达人传播，放大品牌话题与用户参与度。'),
+          leftDataTitle: textStyle('核心数据', ''),
+          leftData: [
+            { label: '曝光量', value: '180000+' },
+            { label: '互动量', value: '130000+' },
+            { label: '线下拉新', value: '1200+' },
+          ],
+          middleCards: [
+            { ...textStyle('线上预热内容', '海报、短视频、话题与达人行程宣发同步推进。'), images: [imageItem('图1'), imageItem('图2'), imageItem('图3')] },
+            { ...textStyle('线下互动体验', '门店打卡、沉浸式互动与限定装置形成高出片场景。'), images: [imageItem('图4'), imageItem('图5'), imageItem('图6')] },
+          ],
+          rightHero: { ...textStyle('执行现场', '大场景与局部细节共同构成完整的活动呈现。'), images: [imageItem('大图'), imageItem('辅图1'), imageItem('辅图2'), imageItem('辅图3')] },
+          rightValue: { ...textStyle('项目价值', ''), items: ['提升品牌心智', '打通线上线下', '形成可复用快闪模板'] },
+        },
+        style: { ...structuredClone(defaultStyle), bgGradientA: '#f6f1ea', bgGradientB: '#fff' },
+      }),
+      ip: () => ({
+        template: 'ip',
+        brand: {
+          logoText: 'H&H Group 健合',
+          logoImage: '',
+          projectTitle: '账号矩阵与内容资产沉淀',
+          subtitle: 'IP 运营型模板',
+          platform: '抖音内容运营',
+          slogan: '账号矩阵长期教育',
+          summary: '基于人设与内容定位，沉淀稳定账号矩阵与品类教育内容，实现长期增长。'
+        },
+        steps: ['账号搭建', '定位诊断', '内容输出', '人群沉淀', '结果验证'],
+        sections: {
+          leftInfo: textStyle('项目背景', '通过 KOC / IP 矩阵账号的互补运营，强化品牌长期教育与人群心智积累。'),
+          leftChallenges: { ...textStyle('项目挑战', ''), items: ['内容要有人设温度', '账号之间要形成互补', '结果指标要可量化'] },
+          accountsTitle: textStyle('IP 矩阵', ''),
+          mobileCasesTitle: textStyle('内容样式', ''),
+          resultsTitle: textStyle('结果表现', ''),
+          accountCards: [
+            { ...textStyle('账号 A', '年轻职场 / 生活分享'), image: imageItem('头像A') },
+            { ...textStyle('账号 B', '家庭 / 育儿表达'), image: imageItem('头像B') },
+            { ...textStyle('账号 C', '品牌承接 / 转化'), image: imageItem('头像C') },
+          ],
+          mobileCases: [
+            { ...textStyle('内容案例 1', '口播型内容输出'), image: imageItem('案例1') },
+            { ...textStyle('内容案例 2', '剧情型内容输出'), image: imageItem('案例2') },
+            { ...textStyle('内容案例 3', '生活型内容输出'), image: imageItem('案例3') },
+          ],
+          resultStats: [
+            { label: '账号平均爆文率', value: '40%' },
+            { label: '单账号爆文率', value: '50%' },
+            { label: '新增粉丝', value: '15w+' },
+            { label: '矩阵模式', value: '成功验证' },
+          ],
+        },
+        style: structuredClone(defaultStyle),
+      }),
+    };
+
+    function deepClone(obj) { return JSON.parse(JSON.stringify(obj)); }
+
+    function createState(templateName='strategy') {
+      return templates[templateName]();
+    }
+
+    let state = createState('strategy');
+    let activeTab = 'template';
+    let historyList = [];
+
+    try {
+      historyList = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    } catch {}
+
+    function render() {
+      const app = document.getElementById('app');
+      app.innerHTML = `
+        <div class="app">
+          <div class="panel">
+            <div class="topline">
+              <div>
+                <h1>一图流生成器</h1>
+                <div class="muted">V7.2 · 文本与图片逐项可编辑版</div>
+              </div>
+              <div class="badge">Design Mode</div>
+            </div>
+            <div class="btn-row">
+              <button class="primary" id="saveSnapshotBtn">存档当前版本</button>
+              <button id="exportPngBtn">导出 PNG</button>
+              <button id="exportJsonBtn">导出模板</button>
+              <label class="file-label">导入模板<input id="importJsonInput" type="file" accept="application/json" hidden></label>
+            </div>
+            <div class="tab-row" style="margin-top:12px;">
+              ${['template','components','style','history'].map(t => `<button class="${activeTab===t?'active':''}" data-tab="${t}">${({template:'模板',components:'组件',style:'样式',history:'历史'})[t]}</button>`).join('')}
+            </div>
+            <div id="sidebarContent"></div>
+          </div>
+          <div class="preview-shell">
+            <div class="preview-head">
+              <div>
+                <div style="font-weight:700;">实时预览</div>
+                <div class="muted">编辑态建议开启自适应高度，导出时切换 16:9</div>
+              </div>
+            </div>
+            <div class="canvas-stage">
+              <div class="canvas ${state.style.autoHeight ? 'auto-height' : 'fixed-169'}" id="exportCanvas">
+                ${renderCanvasBg()}
+                <div class="canvas-inner">
+                  ${renderHero()}
+                  ${renderTemplate()}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+      renderSidebar();
+      bindTopEvents();
+    }
+
+    function resolveStyleValue(local, global) { return local || global; }
+
+    function renderCanvasBg() {
+      const s = state.style;
+      let base = s.bgColor;
+      if (s.bgType === 'gradient') base = `linear-gradient(135deg, ${s.bgGradientA}, ${s.bgGradientB})`;
+      if (s.bgType === 'image' && !s.bgImage) base = s.bgColor;
+      const bg = `<div class="canvas-bg" style="background:${base}; opacity:1;"></div>`;
+      const image = s.bgImage ? `<div class="canvas-bg" style="background-image:url('${s.bgImage}'); background-size:${s.bgMode}; opacity:${s.bgOpacity}; filter:blur(${s.bgBlur}px);"></div>` : '';
+      return bg + image;
+    }
+
+    function renderHero() {
+      const b = state.brand; const s = state.style;
+      return `
+        <div class="hero" style="background:${s.cardBg}; border-radius:${s.cardRadius+6}px;">
+          <div class="hero-head">
+            <div>
+              ${b.logoImage ? `<img class="hero-logo" src="${b.logoImage}">` : `<div class="hero-fallback">${b.logoText}</div>`}
+              <h2 class="hero-title" style="font-size:${s.titleSize}px; color:${s.titleColor};">${escapeHtml(b.projectTitle)}</h2>
+              <div class="pill" style="background:${s.accentColor}; font-size:${s.subtitleSize}px;">${escapeHtml(b.subtitle)}</div>
+            </div>
+            <div style="text-align:right;">
+              <div class="muted" style="font-size:${s.smallSize}px;">${escapeHtml(b.platform)}</div>
+              <div style="margin-top:18px; font-size:${Math.max(18, s.subtitleSize+8)}px; color:${s.sloganColor}; font-weight:800; line-height:1.2;">${escapeHtml(b.slogan)}</div>
+            </div>
+          </div>
+          <div class="summary-strip" style="background:linear-gradient(90deg, ${s.accentColor}, ${s.accentColor2}); font-size:${s.bodySize}px;">${escapeHtml(b.summary)}</div>
+        </div>
+      `;
+    }
+
+    function stepBar() {
+      return `<div class="steps">${state.steps.map(step => `<div class="step" style="background:${state.style.accentColor};">${escapeHtml(step)}</div>`).join('')}</div>`;
+    }
+
+    function styledTitle(block, fallback='', sizeOffset=0) {
+      return `<div style="font-size:${resolveStyleValue(block.titleSize, state.style.subtitleSize+8)+sizeOffset}px; color:${resolveStyleValue(block.titleColor, state.style.titleColor)}; font-weight:800; line-height:1.2;">${escapeHtml(block.title || fallback)}</div>`;
+    }
+
+    function styledBody(block, fallback='') {
+      return `<div style="font-size:${resolveStyleValue(block.textSize, state.style.bodySize)}px; color:${resolveStyleValue(block.textColor, state.style.textColor)}; line-height:1.7;">${escapeHtml(block.body || fallback)}</div>`;
+    }
+
+    function imageFrame(item, cls='phone-frame') {
+      const has = !!item.src;
+      const sizeMode = item.mode || 'contain';
+      return `
+        <div class="image-frame ${cls}">
+          ${has ? `<div class="img-view" style="background-image:url('${item.src}'); background-size:${sizeMode==='full'?'contain':sizeMode==='cover'?'cover':sizeMode==='stretch'?'100% 100%':'contain'}; background-position:${item.x}% ${item.y}%; transform:scale(${item.scale}); transform-origin:${item.x}% ${item.y}%;"></div>` : `<div class="placeholder">${escapeHtml(item.label || '上传图片')}</div>`}
+        </div>
+      `;
+    }
+
+    function renderTemplate() {
+      if (state.template === 'strategy') return renderStrategy();
+      if (state.template === 'stacked') return renderStacked();
+      return renderIP();
+    }
+
+    function renderStrategy() {
+      const sec = state.sections;
+      return `
+        ${stepBar()}
+        <div class="strategy-layout">
+          <div class="left-stack">
+            <div class="card" style="background:${sec.leftBackground.bgColor || state.style.cardBg};">
+              ${styledTitle(sec.leftBackground, '项目背景')}
+              <div style="height:8px"></div>
+              ${styledBody(sec.leftBackground)}
+            </div>
+            <div class="card metric-card" style="background:${sec.leftMetric.bgColor || state.style.cardBg};">
+              ${styledTitle(sec.leftMetric, '在线峰值', -2)}
+              <strong style="font-size:${state.style.subtitleSize+10}px; color:${state.style.accentColor};">${escapeHtml(sec.leftMetric.value || '')}</strong>
+              ${styledBody(sec.leftMetric, '')}
+            </div>
+            <div class="card" style="background:${sec.leftGoals.bgColor || state.style.cardBg};">
+              ${styledTitle(sec.leftGoals, '核心目标')}
+              <ul class="goal-list" style="font-size:${state.style.bodySize}px; color:${state.style.textColor};">${sec.leftGoals.items.map(i=>`<li>${escapeHtml(i)}</li>`).join('')}</ul>
+            </div>
+          </div>
+          <div class="center-card card" style="background:${sec.centerHeader.bgColor || state.style.cardBg};">
+            <div style="display:flex;justify-content:space-between;gap:10px;align-items:start;">
+              <div>
+                ${styledTitle(sec.centerHeader, '内容玩法设计')}
+                <div style="height:8px"></div>
+                ${styledBody(sec.centerHeader)}
+              </div>
+              <div class="badge" style="background:#eef2ff;color:${state.style.accentColor};">模块</div>
+            </div>
+            <div class="triplet">
+              ${sec.centerCards.map((card, idx)=>`
+                <div class="mini-card" style="background:${card.bgColor || '#fff'};">
+                  <div class="small-row">
+                    <div class="num-badge" style="background:${state.style.accentColor};">${String(idx+1).padStart(2,'0')}</div>
+                    <div style="font-size:${resolveStyleValue(card.titleSize, state.style.bodySize+2)}px; color:${resolveStyleValue(card.titleColor, state.style.titleColor)}; font-weight:800; line-height:1.3;">${escapeHtml(card.title)}</div>
+                  </div>
+                  <div style="font-size:${resolveStyleValue(card.textSize, state.style.smallSize)}px; color:${resolveStyleValue(card.textColor, state.style.textColor)}; line-height:1.6; min-height:52px;">${escapeHtml(card.body)}</div>
+                  ${imageFrame(card.image, 'phone-frame')}
+                </div>
+              `).join('')}
+            </div>
+          </div>
+          <div class="right-stack">
+            <div class="result-panel" style="--panel-blue:${state.style.accentColor};">
+              ${styledTitle(sec.rightPanelTitle, '项目结论', -2)}
+              ${sec.rightResults.map(item=>`
+                <div class="result-item">
+                  <div style="font-size:${state.style.smallSize}px; opacity:0.9;">${escapeHtml(item.title)}</div>
+                  <div style="font-size:${state.style.subtitleSize+6}px; font-weight:800; margin-top:3px;">${escapeHtml(item.value)}</div>
+                  <div class="sub">${escapeHtml(item.body)}</div>
+                </div>
+              `).join('')}
+              <div class="data-box">
+                ${styledTitle(sec.rightDataTitle, '关键数据', -6)}
+                <div class="data-grid">
+                  ${sec.rightData.map(d=>`<div class="data-tile"><div class="muted">${escapeHtml(d.label)}</div><div style="margin-top:6px;font-size:${state.style.subtitleSize+2}px;color:${state.style.accentColor};font-weight:800;">${escapeHtml(d.value)}</div></div>`).join('')}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderStacked() {
+      const sec = state.sections;
+      return `
+        ${stepBar()}
+        <div class="stacked-layout">
+          <div class="stack-column">
+            <div class="card">${styledTitle(sec.leftTop, '项目背景')}${sp(8)}${styledBody(sec.leftTop)}</div>
+            <div class="card">
+              ${styledTitle(sec.leftDataTitle, '核心数据', -4)}
+              <div class="left-stack" style="margin-top:10px;">
+                ${sec.leftData.map(d=>`<div class="metric-card"><div class="muted">${escapeHtml(d.label)}</div><strong style="font-size:${state.style.subtitleSize+8}px;color:${state.style.accentColor};">${escapeHtml(d.value)}</strong></div>`).join('')}
+              </div>
+            </div>
+          </div>
+          <div class="stack-column">
+            ${sec.middleCards.map((card, idx)=>`
+              <div class="card" style="background:${card.bgColor || state.style.cardBg};">
+                ${styledTitle(card, idx===0?'线上预热内容':'线下互动体验')}
+                ${sp(8)}${styledBody(card)}
+                <div class="photo-grid-3" style="margin-top:10px;">
+                  ${card.images.map(img=>imageFrame(img,'photo-box')).join('')}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+          <div class="stack-column">
+            <div class="card">
+              ${styledTitle(sec.rightHero, '执行现场')}
+              ${sp(8)}${styledBody(sec.rightHero)}
+              <div style="margin-top:10px;">${imageFrame(sec.rightHero.images[0], 'wide-box')}</div>
+              <div class="photo-grid-3" style="margin-top:8px;">
+                ${sec.rightHero.images.slice(1).map(img=>imageFrame(img,'photo-box')).join('')}
+              </div>
+            </div>
+            <div class="result-panel" style="--panel-blue:${state.style.accentColor};">
+              <div style="font-size:${state.style.subtitleSize+6}px;font-weight:800;">项目价值</div>
+              ${sec.rightValue.items.map(i=>`<div class="result-item"><div style="font-size:${state.style.bodySize}px;line-height:1.7;">${escapeHtml(i)}</div></div>`).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderIP() {
+      const sec = state.sections;
+      return `
+        ${stepBar()}
+        <div class="ip-layout">
+          <div class="ip-column">
+            <div class="card">${styledTitle(sec.leftInfo, '项目背景')}${sp(8)}${styledBody(sec.leftInfo)}</div>
+            <div class="card">
+              ${styledTitle(sec.leftChallenges, '项目挑战')}
+              <ul class="goal-list" style="font-size:${state.style.bodySize}px;color:${state.style.textColor};">${sec.leftChallenges.items.map(i=>`<li>${escapeHtml(i)}</li>`).join('')}</ul>
+            </div>
+          </div>
+          <div class="ip-column">
+            <div class="card">
+              ${styledTitle(sec.accountsTitle, 'IP 矩阵', -2)}
+              <div class="ip-accounts">
+                ${sec.accountCards.map(card=>`
+                  <div class="account-tile">
+                    ${imageFrame(card.image, 'avatar-box')}
+                    <div style="margin-top:8px;">${styledTitle(card, card.title, -4)}</div>
+                    <div style="margin-top:4px;">${styledBody(card)}</div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+            <div class="card">
+              ${styledTitle(sec.mobileCasesTitle, '内容样式', -2)}
+              <div class="triplet">
+                ${sec.mobileCases.map(card=>`
+                  <div class="mini-card">
+                    <div style="font-size:${state.style.bodySize+1}px;font-weight:800;">${escapeHtml(card.title)}</div>
+                    <div style="font-size:${state.style.smallSize}px;color:${state.style.textColor};line-height:1.5;min-height:34px;">${escapeHtml(card.body)}</div>
+                    ${imageFrame(card.image, 'phone-frame')}
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+          <div class="ip-column">
+            <div class="result-panel" style="--panel-blue:${state.style.accentColor};">
+              ${styledTitle(sec.resultsTitle, '结果表现', -2)}
+              ${sec.resultStats.map(s=>`<div class="result-item"><div style="font-size:${state.style.smallSize}px;">${escapeHtml(s.label)}</div><div style="font-size:${state.style.subtitleSize+8}px;font-weight:800;margin-top:4px;">${escapeHtml(s.value)}</div></div>`).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function sp(h) { return `<div style="height:${h}px"></div>`; }
+
+    function escapeHtml(v='') {
+      return String(v)
+        .replace(/&/g,'&amp;')
+        .replace(/</g,'&lt;')
+        .replace(/>/g,'&gt;')
+        .replace(/"/g,'&quot;')
+        .replace(/'/g,'&#39;');
+    }
+
+    function renderSidebar() {
+      const el = document.getElementById('sidebarContent');
+      if (activeTab === 'template') el.innerHTML = renderTemplateTab();
+      if (activeTab === 'components') el.innerHTML = renderComponentsTab();
+      if (activeTab === 'style') el.innerHTML = renderStyleTab();
+      if (activeTab === 'history') el.innerHTML = renderHistoryTab();
+      bindSidebarEvents();
+    }
+
+    function renderTemplateTab() {
+      return `
+        <div class="section-card">
+          <h3>模板切换</h3>
+          <div class="muted">切换模板时，会自动生成该模板完整组件与对应图片上传入口。</div>
+          ${Object.entries({strategy:'横向策略型', stacked:'内容堆叠型', ip:'IP 运营型'}).map(([k,v])=>`
+            <button style="width:100%;margin-top:8px;${state.template===k?'background:#0f172a;color:white;border-color:#0f172a;':''}" data-template="${k}">${v}</button>
+          `).join('')}
+        </div>
+        <div class="section-card">
+          <h3>品牌信息</h3>
+          ${textField('brand.logoText','品牌显示名（备用）', state.brand.logoText)}
+          ${fileField('brand.logoImage','上传品牌 Logo','建议透明底 PNG，显示在左上角')}
+          ${textField('brand.projectTitle','项目标题', state.brand.projectTitle)}
+          ${textField('brand.subtitle','副标题', state.brand.subtitle)}
+          ${textField('brand.platform','平台', state.brand.platform)}
+          ${textField('brand.slogan','品牌口号', state.brand.slogan)}
+          ${textAreaField('brand.summary','摘要', state.brand.summary)}
+          ${textField('steps','流程条（用 / 分隔）', state.steps.join(' / '))}
+        </div>
+      `;
+    }
+
+    function renderStyleTab() {
+      const s = state.style;
+      return `
+        <div class="section-card">
+          <h3>背景样式</h3>
+          ${selectField('style.bgType','背景类型', [['gradient','渐变'],['solid','纯色'],['image','图片+品牌色']], s.bgType)}
+          <div class="grid-2">
+            ${colorField('style.bgColor','品牌底色', s.bgColor)}
+            ${colorField('style.accentColor','主强调色', s.accentColor)}
+          </div>
+          <div class="grid-2">
+            ${colorField('style.bgGradientA','渐变起点', s.bgGradientA)}
+            ${colorField('style.bgGradientB','渐变终点', s.bgGradientB)}
+          </div>
+          ${fileField('style.bgImage','上传 KV / 背景图','可作为底色或背景图使用')}
+          ${rangeField('style.bgOpacity','背景图透明度', s.bgOpacity, 0, 1, 0.01)}
+          ${rangeField('style.bgBlur','背景图模糊', s.bgBlur, 0, 12, 1)}
+          ${selectField('style.bgMode','背景图显示模式', [['contain','完整显示'],['cover','覆盖填满'],['stretch','拉伸铺满']], s.bgMode)}
+        </div>
+        <div class="section-card">
+          <h3>字体与卡片</h3>
+          <div class="grid-2">
+            ${colorField('style.titleColor','标题颜色', s.titleColor)}
+            ${colorField('style.textColor','正文颜色', s.textColor)}
+          </div>
+          <div class="grid-2">
+            ${colorField('style.sloganColor','口号颜色', s.sloganColor)}
+            ${colorField('style.accentColor2','摘要渐变尾色', s.accentColor2)}
+          </div>
+          <div class="grid-2">
+            ${numberField('style.titleSize','主标题字号', s.titleSize)}
+            ${numberField('style.subtitleSize','小标题字号', s.subtitleSize)}
+          </div>
+          <div class="grid-2">
+            ${numberField('style.bodySize','正文字号', s.bodySize)}
+            ${numberField('style.smallSize','说明字号', s.smallSize)}
+          </div>
+          ${textField('style.cardBg','卡片背景', s.cardBg)}
+          ${rangeField('style.cardRadius','卡片圆角', s.cardRadius, 12, 40, 1)}
+          ${toggleField('style.autoHeight','自适应高度', s.autoHeight, '编辑时优先完整显示内容')}
+          ${toggleField('style.export169','16:9 导出模式', s.export169, '导出 PNG 时强制 1600×900 比例')}
+        </div>
+      `;
+    }
+
+    function renderHistoryTab() {
+      return `
+        <div class="section-card">
+          <h3>历史记录</h3>
+          <div class="muted">保存于当前浏览器本地。建议每次改版前存一份。</div>
+          ${historyList.length ? historyList.map(item=>`
+            <div class="editor-card">
+              <div style="font-weight:700;">${escapeHtml(item.name)}</div>
+              <div class="muted">${escapeHtml(item.template)} · ${new Date(item.time).toLocaleString('zh-CN')}</div>
+              <div class="btn-row" style="margin-top:8px;">
+                <button data-history-load="${item.id}">恢复</button>
+                <button data-history-delete="${item.id}">删除</button>
+              </div>
+            </div>
+          `).join('') : '<div class="empty-tip">还没有历史记录</div>'}
+        </div>
+      `;
+    }
+
+    function renderComponentsTab() {
+      if (state.template === 'strategy') return renderStrategyEditors();
+      if (state.template === 'stacked') return renderStackedEditors();
+      return renderIPEditors();
+    }
+
+    function renderStrategyEditors() {
+      const sec = state.sections;
+      return `
+        ${componentTextEditor('leftBackground','左侧 · 项目背景', sec.leftBackground)}
+        ${componentMetricEditor('leftMetric','左侧 · 重点数据', sec.leftMetric)}
+        ${componentListEditor('leftGoals','左侧 · 核心目标', sec.leftGoals)}
+        ${componentTextEditor('rightPanelTitle','右侧 · 结果标题', sec.rightPanelTitle)}
+        ${componentTextEditor('rightDataTitle','右侧 · 关键数据标题', sec.rightDataTitle)}
+        ${componentTextEditor('centerHeader','中间 · 顶部说明', sec.centerHeader)}
+        ${sec.centerCards.map((card, idx)=>componentImageTextEditor(`centerCards.${idx}`, `中间第 ${idx+1} 张卡`, card, true)).join('')}
+        ${sec.rightResults.map((card, idx)=>componentMetricEditor(`rightResults.${idx}`, `右侧结果 ${idx+1}`, card)).join('')}
+        ${componentDataTilesEditor('rightData','右下 · 关键数据', sec.rightData)}
+      `;
+    }
+
+    function renderStackedEditors() {
+      const sec = state.sections;
+      return `
+        ${componentTextEditor('leftTop','左侧 · 项目背景', sec.leftTop)}
+        ${componentTextEditor('leftDataTitle','左侧 · 核心数据标题', sec.leftDataTitle)}
+        ${componentMetricsSimpleEditor('leftData','左侧 · 核心数据', sec.leftData)}
+        ${sec.middleCards.map((card, idx)=>componentGalleryEditor(`middleCards.${idx}`, `中间卡片 ${idx+1}`, card)).join('')}
+        ${componentGalleryEditor('rightHero','右侧 · 执行现场', sec.rightHero)}
+        ${componentListEditor('rightValue','右侧 · 项目价值', sec.rightValue)}
+      `;
+    }
+
+    function renderIPEditors() {
+      const sec = state.sections;
+      return `
+        ${componentTextEditor('leftInfo','左侧 · 项目背景', sec.leftInfo)}
+        ${componentListEditor('leftChallenges','左侧 · 项目挑战', sec.leftChallenges)}
+        ${componentTextEditor('accountsTitle','中间 · IP矩阵标题', sec.accountsTitle)}
+        ${componentTextEditor('mobileCasesTitle','中间 · 内容样式标题', sec.mobileCasesTitle)}
+        ${componentTextEditor('resultsTitle','右侧 · 结果标题', sec.resultsTitle)}
+        ${sec.accountCards.map((card, idx)=>componentImageTextEditor(`accountCards.${idx}`, `账号卡 ${idx+1}`, card, false)).join('')}
+        ${sec.mobileCases.map((card, idx)=>componentImageTextEditor(`mobileCases.${idx}`, `内容案例 ${idx+1}`, card, true)).join('')}
+        ${componentMetricsSimpleEditor('resultStats','右侧 · 结果表现', sec.resultStats)}
+      `;
+    }
+
+    function componentTextEditor(path, title, data) {
+      return `
+        <div class="editor-card">
+          <h4>${title}</h4>
+          ${textField(`sections.${path}.title`, '标题', data.title)}
+          ${textAreaField(`sections.${path}.body`, '正文', data.body)}
+          <div class="grid-2">
+            ${numberField(`sections.${path}.titleSize`, '标题字号', data.titleSize || '')}
+            ${numberField(`sections.${path}.textSize`, '正文字号', data.textSize || '')}
+          </div>
+          <div class="grid-2">
+            ${colorField(`sections.${path}.titleColor`, '标题颜色', data.titleColor || '#0f172a')}
+            ${colorField(`sections.${path}.textColor`, '正文颜色', data.textColor || '#334155')}
+          </div>
+          ${textField(`sections.${path}.bgColor`, '卡片背景（可填 rgba 或 hex）', data.bgColor || '')}
+        </div>
+      `;
+    }
+
+    function componentMetricEditor(path, title, data) {
+      return `
+        <div class="editor-card">
+          <h4>${title}</h4>
+          ${textField(`sections.${path}.title`, '标题', data.title)}
+          ${textField(`sections.${path}.value`, '重点数值', data.value || '')}
+          ${textAreaField(`sections.${path}.body`, '说明', data.body || '')}
+          <div class="grid-2">
+            ${numberField(`sections.${path}.titleSize`, '标题字号', data.titleSize || '')}
+            ${numberField(`sections.${path}.textSize`, '说明字号', data.textSize || '')}
+          </div>
+          <div class="grid-2">
+            ${colorField(`sections.${path}.titleColor`, '标题颜色', data.titleColor || '#0f172a')}
+            ${colorField(`sections.${path}.textColor`, '说明颜色', data.textColor || '#334155')}
+          </div>
+          ${textField(`sections.${path}.bgColor`, '卡片背景', data.bgColor || '')}
+        </div>
+      `;
+    }
+
+    function componentListEditor(path, title, data) {
+      return `
+        <div class="editor-card">
+          <h4>${title}</h4>
+          ${textField(`sections.${path}.title`, '标题', data.title)}
+          ${(data.items||[]).map((item, idx)=>`<div class="small-row" style="margin-bottom:8px;">${textField(`sections.${path}.items.${idx}`, `条目 ${idx+1}`, item, true)}<button data-remove-list="${path}.${idx}">删</button></div>`).join('')}
+          <button data-add-list="${path}">添加条目</button>
+          <div class="grid-2" style="margin-top:8px;">
+            ${numberField(`sections.${path}.titleSize`, '标题字号', data.titleSize || '')}
+            ${numberField(`sections.${path}.textSize`, '条目字号', data.textSize || '')}
+          </div>
+          <div class="grid-2">
+            ${colorField(`sections.${path}.titleColor`, '标题颜色', data.titleColor || '#0f172a')}
+            ${colorField(`sections.${path}.textColor`, '条目颜色', data.textColor || '#334155')}
+          </div>
+          ${textField(`sections.${path}.bgColor`, '卡片背景', data.bgColor || '')}
+        </div>
+      `;
+    }
+
+    function componentDataTilesEditor(path, title, items) {
+      return `
+        <div class="editor-card">
+          <h4>${title}</h4>
+          ${items.map((item, idx)=>`
+            <div class="section-card" style="margin-top:8px;">
+              ${textField(`sections.${path}.${idx}.label`, '标签', item.label)}
+              ${textField(`sections.${path}.${idx}.value`, '数值', item.value)}
+              <button data-remove-tile="${path}.${idx}">删除该项</button>
+            </div>
+          `).join('')}
+          <button data-add-tile="${path}">添加关键数据</button>
+        </div>
+      `;
+    }
+
+    function componentMetricsSimpleEditor(path, title, items) {
+      return `
+        <div class="editor-card">
+          <h4>${title}</h4>
+          ${items.map((item, idx)=>`
+            <div class="section-card" style="margin-top:8px;">
+              ${textField(`sections.${path}.${idx}.label`, '标签', item.label)}
+              ${textField(`sections.${path}.${idx}.value`, '数值', item.value)}
+              <button data-remove-tile="${path}.${idx}">删除该项</button>
+            </div>
+          `).join('')}
+          <button data-add-tile="${path}">添加数据项</button>
+        </div>
+      `;
+    }
+
+    function componentImageTextEditor(path, title, data, phoneMode) {
+      return `
+        <div class="editor-card">
+          <h4>${title}</h4>
+          ${textField(`sections.${path}.title`, '标题', data.title)}
+          ${textAreaField(`sections.${path}.body`, '正文', data.body)}
+          <div class="grid-2">
+            ${numberField(`sections.${path}.titleSize`, '标题字号', data.titleSize || '')}
+            ${numberField(`sections.${path}.textSize`, '正文字号', data.textSize || '')}
+          </div>
+          <div class="grid-2">
+            ${colorField(`sections.${path}.titleColor`, '标题颜色', data.titleColor || '#0f172a')}
+            ${colorField(`sections.${path}.textColor`, '正文颜色', data.textColor || '#334155')}
+          </div>
+          ${textField(`sections.${path}.bgColor`, '卡片背景', data.bgColor || '')}
+          ${imageEditor(`${path}.image`, data.image, phoneMode)}
+        </div>
+      `;
+    }
+
+    function componentGalleryEditor(path, title, data) {
+      return `
+        <div class="editor-card">
+          <h4>${title}</h4>
+          ${textField(`sections.${path}.title`, '标题', data.title)}
+          ${textAreaField(`sections.${path}.body`, '正文', data.body)}
+          <div class="grid-2">
+            ${numberField(`sections.${path}.titleSize`, '标题字号', data.titleSize || '')}
+            ${numberField(`sections.${path}.textSize`, '正文字号', data.textSize || '')}
+          </div>
+          <div class="grid-2">
+            ${colorField(`sections.${path}.titleColor`, '标题颜色', data.titleColor || '#0f172a')}
+            ${colorField(`sections.${path}.textColor`, '正文颜色', data.textColor || '#334155')}
+          </div>
+          ${textField(`sections.${path}.bgColor`, '卡片背景', data.bgColor || '')}
+          ${(data.images||[]).map((img, idx)=>imageEditor(`${path}.images.${idx}`, img, false)).join('')}
+        </div>
+      `;
+    }
+
+    function imageEditor(path, image, phoneMode) {
+      return `
+        <div class="section-card">
+          <div style="font-weight:700; margin-bottom:8px;">${escapeHtml(image.label || '图片')}</div>
+          ${fileField(path + '.src', '上传图片', phoneMode ? '对应竖版手机图' : '对应此图片区')}
+          <div class="small-row" style="margin-top:8px;">
+            <button data-reset-image="${path}">重置</button>
+            <button data-clear-image="${path}">删除图片</button>
+          </div>
+          ${image.src ? `<img src="${image.src}" class="thumb">` : '<div class="empty-tip">未上传图片</div>'}
+          <div class="img-tools">
+            ${selectField(path + '.mode', '显示模式', [['contain','完整显示'],['cover','裁切填满'],['stretch','拉伸铺满']], image.mode || 'contain')}
+            ${rangeField(path + '.scale', '缩放', image.scale, 0.5, 2.5, 0.01)}
+            ${rangeField(path + '.x', '横向位置', image.x, 0, 100, 1)}
+            ${rangeField(path + '.y', '纵向位置', image.y, 0, 100, 1)}
+          </div>
+        </div>
+      `;
+    }
+
+    function textField(path, label, value, inline=false) {
+      return `<div class="field" ${inline?'style="flex:1;margin-bottom:0;"':''}><label>${label}</label><input type="text" data-path="${path}" value="${escapeAttr(value || '')}"></div>`;
+    }
+    function textAreaField(path, label, value) {
+      return `<div class="field"><label>${label}</label><textarea data-path="${path}">${escapeHtml(value || '')}</textarea></div>`;
+    }
+    function colorField(path, label, value) {
+      return `<div class="field"><label>${label}</label><input type="color" data-path="${path}" value="${normalizeColor(value)}"></div>`;
+    }
+    function numberField(path, label, value) {
+      return `<div class="field"><label>${label}</label><input type="number" data-path="${path}" value="${escapeAttr(value || '')}"></div>`;
+    }
+    function rangeField(path, label, value, min, max, step) {
+      return `<div class="field"><label>${label} <span class="muted">${value}</span></label><input type="range" data-path="${path}" min="${min}" max="${max}" step="${step}" value="${value}"></div>`;
+    }
+    function selectField(path, label, options, value) {
+      return `<div class="field"><label>${label}</label><select data-path="${path}">${options.map(([v,t])=>`<option value="${v}" ${v===value?'selected':''}>${t}</option>`).join('')}</select></div>`;
+    }
+    function fileField(path, label, hint='') {
+      return `<div class="field"><label>${label}${hint?` <span class="muted">${hint}</span>`:''}</label><label class="file-label" style="display:block;text-align:center;">${label}<input type="file" data-file-path="${path}" accept="image/*" hidden></label></div>`;
+    }
+    function toggleField(path, label, value, hint='') {
+      return `<div class="field"><div class="small-row" style="justify-content:space-between;"><div><div style="font-size:13px;font-weight:700;">${label}</div>${hint?`<div class="muted">${hint}</div>`:''}</div><div class="switch ${value?'active':''}" data-toggle-path="${path}"></div></div></div>`;
+    }
+
+    function escapeAttr(v='') { return String(v).replace(/"/g,'&quot;'); }
+    function normalizeColor(v) { return /^#([0-9a-fA-F]{6})$/.test(v||'') ? v : '#1f4ae0'; }
+
+    function bindTopEvents() {
+      document.querySelectorAll('[data-tab]').forEach(btn => btn.onclick = () => { activeTab = btn.dataset.tab; render(); });
+      document.getElementById('saveSnapshotBtn').onclick = saveSnapshot;
+      document.getElementById('exportJsonBtn').onclick = exportJson;
+      document.getElementById('exportPngBtn').onclick = exportPng;
+      document.getElementById('importJsonInput').onchange = importJson;
+    }
+
+    function bindSidebarEvents() {
+      document.querySelectorAll('[data-template]').forEach(btn => btn.onclick = () => { state = createState(btn.dataset.template); render(); });
+      document.querySelectorAll('[data-path]').forEach(el => {
+        const evt = el.tagName === 'TEXTAREA' ? 'input' : 'change';
+        el.addEventListener(evt, e => updatePath(el.dataset.path, el.value));
+      });
+      document.querySelectorAll('[data-file-path]').forEach(el => el.onchange = handleFileUpload);
+      document.querySelectorAll('[data-toggle-path]').forEach(el => el.onclick = () => { const v = getPath(el.dataset.togglePath); updatePath(el.dataset.togglePath, !v); });
+      document.querySelectorAll('[data-reset-image]').forEach(btn => btn.onclick = () => resetImage(btn.dataset.resetImage));
+      document.querySelectorAll('[data-clear-image]').forEach(btn => btn.onclick = () => clearImage(btn.dataset.clearImage));
+      document.querySelectorAll('[data-add-list]').forEach(btn => btn.onclick = () => addListItem(btn.dataset.addList));
+      document.querySelectorAll('[data-remove-list]').forEach(btn => btn.onclick = () => removeListItem(btn.dataset.removeList));
+      document.querySelectorAll('[data-add-tile]').forEach(btn => btn.onclick = () => addTile(btn.dataset.addTile));
+      document.querySelectorAll('[data-remove-tile]').forEach(btn => btn.onclick = () => removeTile(btn.dataset.removeTile));
+      document.querySelectorAll('[data-history-load]').forEach(btn => btn.onclick = () => loadSnapshot(btn.dataset.historyLoad));
+      document.querySelectorAll('[data-history-delete]').forEach(btn => btn.onclick = () => deleteSnapshot(btn.dataset.historyDelete));
+    }
+
+    function pathRoot() { return state.sections; }
+
+    function updatePath(path, rawValue) {
+      if (path === 'steps') {
+        state.steps = rawValue.split('/').map(s => s.trim()).filter(Boolean).slice(0,5);
+        render(); return;
+      }
+      const value = rawValue === '' ? '' : (!isNaN(rawValue) && String(rawValue).trim() !== '' && !String(rawValue).startsWith('#') && !(typeof rawValue === 'string' && rawValue.startsWith('rgba')) && !path.includes('Text') && !path.includes('Color') && !path.includes('Bg') && !path.includes('title') && !path.includes('body') && !path.includes('label') && !path.includes('value') ? Number(rawValue) : rawValue);
+      setPath(path, value);
+      render();
+    }
+
+    function setPath(path, value) {
+      const keys = path.split('.');
+      let obj = state;
+      for (let i = 0; i < keys.length - 1; i++) {
+        const k = isFinite(keys[i]) ? Number(keys[i]) : keys[i];
+        obj = obj[k];
+      }
+      const last = isFinite(keys[keys.length - 1]) ? Number(keys[keys.length - 1]) : keys[keys.length - 1];
+      obj[last] = value;
+    }
+
+    function getPath(path) {
+      return path.split('.').reduce((o,k)=>o[isFinite(k)?Number(k):k], state);
+    }
+
+    async function handleFileUpload(e) {
+      const path = e.target.dataset.filePath;
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const src = await fileToBase64(file);
+      setPath(path, src);
+      render();
+    }
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function saveSnapshot() {
+      const snap = { id: 'h_' + Date.now(), name: state.brand.projectTitle, template: state.template, time: Date.now(), payload: deepClone(state) };
+      historyList = [snap, ...historyList].slice(0, 20);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(historyList));
+      render();
+    }
+    function loadSnapshot(id) { const snap = historyList.find(x => x.id === id); if (snap) { state = deepClone(snap.payload); render(); } }
+    function deleteSnapshot(id) { historyList = historyList.filter(x => x.id !== id); localStorage.setItem(STORAGE_KEY, JSON.stringify(historyList)); render(); }
+    function exportJson() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = (state.brand.projectTitle || 'onepage') + '.json'; a.click();
+    }
+    async function importJson(e) {
+      const file = e.target.files?.[0]; if (!file) return;
+      const text = await file.text();
+      state = JSON.parse(text);
+      render();
+    }
+    async function exportPng() {
+      const canvasEl = document.getElementById('exportCanvas');
+      const prevAuto = state.style.autoHeight;
+      if (state.style.export169) state.style.autoHeight = false;
+      render();
+      const target = document.getElementById('exportCanvas');
+      const canvas = await html2canvas(target, { backgroundColor: null, scale: 2, useCORS: true });
+      const a = document.createElement('a'); a.href = canvas.toDataURL('image/png'); a.download = (state.brand.projectTitle || 'onepage') + '.png'; a.click();
+      state.style.autoHeight = prevAuto;
+      render();
+    }
+
+    function resetImage(path) {
+      const img = getPath(path);
+      img.src = '';
+      img.scale = 1;
+      img.x = 50;
+      img.y = 50;
+      img.mode = 'contain';
+      render();
+    }
+    function clearImage(path) { resetImage(path); }
+
+    function addListItem(path) { getPath('sections.' + path).items.push('新条目'); render(); }
+    function removeListItem(token) {
+      const arrPath = token.split('.');
+      const idx = Number(arrPath.pop());
+      const arr = getPath('sections.' + arrPath.join('.') + '.items');
+      arr.splice(idx, 1);
+      render();
+    }
+    function addTile(path) {
+      const arr = getPath('sections.' + path);
+      if (Array.isArray(arr)) {
+        arr.push({ label: '新指标', value: '内容' });
+      }
+      render();
+    }
+    function removeTile(token) {
+      const parts = token.split('.');
+      const idx = Number(parts.pop());
+      const arr = getPath('sections.' + parts.join('.'));
+      arr.splice(idx, 1);
+      render();
+    }
+
+    render();
+  </script>
+</body>
+</html>
